@@ -37,6 +37,8 @@ public:
     void searchExpenses() const;
     void updateExpense();
     void deleteExpense();
+    void showCategoryAnalysis() const;
+    void showFinancialSummary() const;
     void manageIncome();
 };
 

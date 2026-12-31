@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <sstream>
 
 ExpenseTracker::ExpenseTracker() : totalIncome(0.0), nextId(1) {}
@@ -584,6 +585,85 @@ void ExpenseTracker::deleteExpense() {
 
     expenses.erase(it);
     cout << "Expense (ID: " << targetId << ") deleted successfully!\n";
+}
+
+void ExpenseTracker::showCategoryAnalysis() const {
+    cout << "\n--- Category-wise Spending Analysis ---\n";
+
+    // Pre-seed all 6 categories with 0.0 so each category appears even with no spend
+    map<string, double> categoryTotals = {
+        { "Food", 0.0 },
+        { "Travel", 0.0 },
+        { "Shopping", 0.0 },
+        { "Education", 0.0 },
+        { "Entertainment", 0.0 },
+        { "Other", 0.0 }
+    };
+
+    double totalSpent = 0.0;
+    for (const auto& exp : expenses) {
+        categoryTotals[exp.getCategory()] += exp.getAmount();
+        totalSpent += exp.getAmount();
+    }
+
+    cout << "\n"
+         << left << setw(18) << "Category"
+         << right << setw(16) << "Amount (Rs.)"
+         << setw(14) << "Share (%)" << "\n";
+    cout << string(48, '-') << "\n";
+
+    cout << fixed << setprecision(2);
+    for (const auto& [category, amount] : categoryTotals) {
+        double percentage = (totalSpent > 0.0) ? (amount / totalSpent) * 100.0 : 0.0;
+        cout << left << setw(18) << category
+             << right << setw(16) << amount
+             << setw(13) << percentage << "%\n";
+    }
+
+    cout << string(48, '-') << "\n";
+    double totalShare = (totalSpent > 0.0) ? 100.0 : 0.0;
+    cout << left << setw(18) << "Total"
+         << right << setw(16) << totalSpent
+         << setw(13) << totalShare << "%\n";
+    cout << string(48, '-') << "\n";
+
+    if (totalSpent == 0.0) {
+        cout << "No expenses recorded yet.\n";
+    }
+}
+
+void ExpenseTracker::showFinancialSummary() const {
+    double totalExpenses = calculateTotalExpenses();
+    double remainingBalance = totalIncome - totalExpenses;
+
+    cout << "\n==================================================\n";
+    cout << "                FINANCIAL SUMMARY                 \n";
+    cout << "==================================================\n";
+    cout << fixed << setprecision(2);
+    cout << left << setw(22) << "Total Income"       << ": Rs. " << totalIncome << "\n";
+    cout << left << setw(22) << "Total Expenses"     << ": Rs. " << totalExpenses << "\n";
+    cout << left << setw(22) << "Remaining Balance"  << ": Rs. " << remainingBalance << "\n";
+    cout << left << setw(22) << "Total Transactions" << ": "     << expenses.size() << "\n";
+    cout << string(50, '-') << "\n";
+
+    if (expenses.empty()) {
+        cout << left << setw(22) << "Average Expense" << ": N/A\n";
+        cout << left << setw(22) << "Highest Expense" << ": N/A\n";
+    } else {
+        double averageExpense = totalExpenses / static_cast<double>(expenses.size());
+        auto highestIt = max_element(expenses.begin(), expenses.end(),
+                                     [](const Expense& a, const Expense& b) {
+                                         return a.getAmount() < b.getAmount();
+                                     });
+
+        cout << left << setw(22) << "Average Expense" << ": Rs. " << averageExpense << "\n";
+        cout << left << setw(22) << "Highest Expense" << ": Rs. " << highestIt->getAmount() << "\n";
+        cout << left << setw(22) << "  Category"      << ": "     << highestIt->getCategory() << "\n";
+        cout << left << setw(22) << "  Date"          << ": "     << highestIt->getDate() << "\n";
+        cout << left << setw(22) << "  Description"   << ": "     << highestIt->getDescription() << "\n";
+    }
+
+    cout << "==================================================\n";
 }
 
 void ExpenseTracker::manageIncome() {
