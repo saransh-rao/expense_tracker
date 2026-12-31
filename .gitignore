@@ -10,5 +10,5 @@ expense_tracker
 # VS Code workspace settings
 .vscode/
 
-# Future data storage file
+# Local runtime data file
 finance_data.txt
