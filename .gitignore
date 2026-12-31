@@ -1,0 +1,14 @@
+# Compiled executables and object files
+app
+expense_tracker
+*.o
+*.out
+
+# macOS system files
+.DS_Store
+
+# VS Code workspace settings
+.vscode/
+
+# Future data storage file
+finance_data.txt
