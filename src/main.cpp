@@ -32,7 +32,9 @@ int main() {
         cout << "1. Add Expense\n";
         cout << "2. View All Expenses\n";
         cout << "3. Search Expenses\n";
-        cout << "4. Add / Update Income\n";
+        cout << "4. Update Expense\n";
+        cout << "5. Delete Expense\n";
+        cout << "6. Add / Update Income\n";
         cout << "0. Exit\n";
         cout << "--------------------------------------------------\n";
 
@@ -49,13 +51,19 @@ int main() {
                 tracker.searchExpenses();
                 break;
             case 4:
+                tracker.updateExpense();
+                break;
+            case 5:
+                tracker.deleteExpense();
+                break;
+            case 6:
                 tracker.manageIncome();
                 break;
             case 0:
                 cout << "\nExiting Personal Expense Tracker. Goodbye!\n";
                 break;
             default:
-                cout << "\nInvalid option. Please choose between 0 and 4.\n";
+                cout << "\nInvalid option. Please choose between 0 and 6.\n";
                 break;
         }
     } while (choice != 0);

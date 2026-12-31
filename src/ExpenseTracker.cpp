@@ -17,6 +17,23 @@ double ExpenseTracker::calculateTotalExpenses() const {
     return total;
 }
 
+string ExpenseTracker::trim(const string& text) const {
+    size_t start = text.find_first_not_of(" \t\r\n");
+    if (start == string::npos) {
+        return "";
+    }
+    size_t end = text.find_last_not_of(" \t\r\n");
+    return text.substr(start, end - start + 1);
+}
+
+string ExpenseTracker::toLower(const string& text) const {
+    string result = text;
+    for (char& ch : result) {
+        ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+    }
+    return result;
+}
+
 int ExpenseTracker::readInt(const string& prompt) const {
     string line;
     int value;
@@ -27,7 +44,7 @@ int ExpenseTracker::readInt(const string& prompt) const {
         if (!getline(cin, line)) {
             return 0;
         }
-        stringstream ss(line);
+        stringstream ss(trim(line));
         if ((ss >> value) && !(ss >> extra)) {
             return value;
         }
@@ -45,8 +62,8 @@ double ExpenseTracker::readDouble(const string& prompt, bool allowZero) const {
         if (!getline(cin, line)) {
             return 0.0;
         }
-        stringstream ss(line);
-        if ((ss >> value) && !(ss >> extra)) {
+        stringstream ss(trim(line));
+        if ((ss >> value) && !(ss >> extra) && isfinite(value)) {
             if (allowZero && value >= 0.0) {
                 return value;
             }
@@ -55,10 +72,35 @@ double ExpenseTracker::readDouble(const string& prompt, bool allowZero) const {
             }
         }
         if (allowZero) {
-            cout << "Invalid amount. Please enter a number 0 or greater.\n";
+            cout << "Invalid amount. Please enter a valid number 0 or greater.\n";
         } else {
-            cout << "Invalid amount. Please enter a positive number.\n";
+            cout << "Invalid amount. Please enter a valid positive number.\n";
         }
+    }
+}
+
+double ExpenseTracker::readOptionalDouble(const string& prompt, double currentValue) const {
+    string line;
+    double value;
+    char extra;
+
+    while (true) {
+        cout << prompt;
+        if (!getline(cin, line)) {
+            return currentValue;
+        }
+
+        string trimmed = trim(line);
+        if (trimmed.empty()) {
+            return currentValue;
+        }
+
+        stringstream ss(trimmed);
+        if ((ss >> value) && !(ss >> extra) && isfinite(value) && value > 0.0) {
+            return value;
+        }
+        cout << "Invalid amount. Enter a valid positive number, or press Enter to keep Rs. "
+             << fixed << setprecision(2) << currentValue << ".\n";
     }
 }
 
@@ -69,21 +111,42 @@ string ExpenseTracker::readNonEmptyLine(const string& prompt) const {
         if (!getline(cin, line)) {
             return "";
         }
-        size_t start = line.find_first_not_of(" \t\r\n");
-        if (start != string::npos) {
-            size_t end = line.find_last_not_of(" \t\r\n");
-            return line.substr(start, end - start + 1);
+        string trimmed = trim(line);
+        if (!trimmed.empty()) {
+            return trimmed;
         }
         cout << "Input cannot be empty. Please try again.\n";
     }
 }
 
-string ExpenseTracker::toLower(const string& text) const {
-    string result = text;
-    for (char& ch : result) {
-        ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+string ExpenseTracker::readOptionalLine(const string& prompt, const string& currentValue) const {
+    string line;
+    cout << prompt;
+    if (!getline(cin, line)) {
+        return currentValue;
     }
-    return result;
+
+    string trimmed = trim(line);
+    return trimmed.empty() ? currentValue : trimmed;
+}
+
+bool ExpenseTracker::readConfirmation(const string& prompt) const {
+    string line;
+    while (true) {
+        cout << prompt;
+        if (!getline(cin, line)) {
+            return false;
+        }
+
+        string response = toLower(trim(line));
+        if (response == "y" || response == "yes") {
+            return true;
+        }
+        if (response == "n" || response == "no") {
+            return false;
+        }
+        cout << "Invalid input. Please enter 'y' (yes) or 'n' (no).\n";
+    }
 }
 
 bool ExpenseTracker::isValidDateFormat(const string& date) const {
@@ -99,13 +162,25 @@ bool ExpenseTracker::isValidDateFormat(const string& date) const {
         }
     }
 
+    int year = stoi(date.substr(0, 4));
     int month = stoi(date.substr(5, 2));
     int day = stoi(date.substr(8, 2));
 
-    return (month >= 1 && month <= 12 && day >= 1 && day <= 31);
+    if (year < 1 || month < 1 || month > 12 || day < 1) {
+        return false;
+    }
+
+    int daysInMonth[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    bool isLeapYear = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+    if (isLeapYear) {
+        daysInMonth[1] = 29;
+    }
+
+    return day <= daysInMonth[month - 1];
 }
 
-string ExpenseTracker::selectCategory() const {
+string ExpenseTracker::selectCategory(bool allowKeepCurrent,
+                                      const string& currentCategory) const {
     const vector<string> categories = {
         "Food",
         "Travel",
@@ -116,16 +191,31 @@ string ExpenseTracker::selectCategory() const {
     };
 
     cout << "\nSelect Category:\n";
+    if (allowKeepCurrent) {
+        cout << "  0. Keep current (" << currentCategory << ")\n";
+    }
     for (size_t i = 0; i < categories.size(); ++i) {
         cout << "  " << (i + 1) << ". " << categories[i] << "\n";
     }
 
+    int minChoice = allowKeepCurrent ? 0 : 1;
+    int maxChoice = static_cast<int>(categories.size());
+    string prompt = "Enter category choice (" + to_string(minChoice) + "-" +
+                    to_string(maxChoice) + "): ";
+
     while (true) {
-        int choice = readInt("Enter category choice (1-6): ");
-        if (choice >= 1 && choice <= static_cast<int>(categories.size())) {
+        int choice = readInt(prompt);
+        if (!cin) {
+            return allowKeepCurrent ? currentCategory : "";
+        }
+        if (allowKeepCurrent && choice == 0) {
+            return currentCategory;
+        }
+        if (choice >= 1 && choice <= maxChoice) {
             return categories[choice - 1];
         }
-        cout << "Please select a number between 1 and 6.\n";
+        cout << "Please select a number between " << minChoice
+             << " and " << maxChoice << ".\n";
     }
 }
 
@@ -175,18 +265,31 @@ void ExpenseTracker::addExpense() {
     cout << "\n--- Add New Expense ---\n";
 
     double amount = readDouble("Enter amount (Rs.): ");
+    if (!cin) {
+        return;
+    }
+
     string category = selectCategory();
+    if (!cin) {
+        return;
+    }
 
     string date;
     while (true) {
         date = readNonEmptyLine("Enter date (YYYY-MM-DD): ");
+        if (!cin) {
+            return;
+        }
         if (isValidDateFormat(date)) {
             break;
         }
-        cout << "Invalid format. Please use YYYY-MM-DD (e.g., 2026-12-31).\n";
+        cout << "Invalid date. Please use a valid calendar date in YYYY-MM-DD format (e.g., 2026-12-31).\n";
     }
 
     string description = readNonEmptyLine("Enter description: ");
+    if (!cin) {
+        return;
+    }
 
     Expense newExpense(nextId, amount, category, date, description);
     expenses.push_back(newExpense);
@@ -211,7 +314,7 @@ void ExpenseTracker::viewAllExpenses() const {
     cout << "  0. Back to Main Menu\n";
 
     int choice = readInt("Choose sort option: ");
-    if (choice == 0) {
+    if (!cin || choice == 0) {
         return;
     }
 
@@ -278,7 +381,7 @@ void ExpenseTracker::searchExpenses() const {
     cout << "  0. Back to Main Menu\n";
 
     int choice = readInt("Choose search option: ");
-    if (choice == 0) {
+    if (!cin || choice == 0) {
         return;
     }
 
@@ -289,6 +392,9 @@ void ExpenseTracker::searchExpenses() const {
         case 1: {
             cout << "Categories: Food, Travel, Shopping, Education, Entertainment, Other\n";
             string query = toLower(readNonEmptyLine("Enter category to search: "));
+            if (!cin) {
+                return;
+            }
             for (const auto& exp : expenses) {
                 if (toLower(exp.getCategory()) == query) {
                     results.push_back(exp);
@@ -298,6 +404,9 @@ void ExpenseTracker::searchExpenses() const {
         }
         case 2: {
             string query = readNonEmptyLine("Enter date or partial date (e.g., 2026-12-26 or 2026-12): ");
+            if (!cin) {
+                return;
+            }
             for (const auto& exp : expenses) {
                 if (exp.getDate().find(query) != string::npos) {
                     results.push_back(exp);
@@ -307,6 +416,9 @@ void ExpenseTracker::searchExpenses() const {
         }
         case 3: {
             double targetAmount = readDouble("Enter exact amount to search (Rs.): ");
+            if (!cin) {
+                return;
+            }
             for (const auto& exp : expenses) {
                 if (fabs(exp.getAmount() - targetAmount) < EPSILON) {
                     results.push_back(exp);
@@ -316,6 +428,9 @@ void ExpenseTracker::searchExpenses() const {
         }
         case 4: {
             int targetId = readInt("Enter Transaction ID to search: ");
+            if (!cin) {
+                return;
+            }
             if (targetId <= 0) {
                 cout << "Transaction ID must be a positive number.\n";
                 return;
@@ -342,6 +457,135 @@ void ExpenseTracker::searchExpenses() const {
     displayExpensesTable(results);
 }
 
+void ExpenseTracker::updateExpense() {
+    cout << "\n--- Update Expense ---\n";
+
+    if (expenses.empty()) {
+        cout << "No expenses recorded yet to update.\n";
+        return;
+    }
+
+    int targetId = readInt("Enter Transaction ID to update (0 to cancel): ");
+    if (!cin || targetId == 0) {
+        return;
+    }
+    if (targetId < 0) {
+        cout << "Transaction ID must be a positive number.\n";
+        return;
+    }
+
+    auto it = find_if(expenses.begin(), expenses.end(),
+                      [targetId](const Expense& exp) {
+                          return exp.getId() == targetId;
+                      });
+
+    if (it == expenses.end()) {
+        cout << "No expense found with ID " << targetId << ".\n";
+        return;
+    }
+
+    cout << "\nCurrent Transaction:\n";
+    displayExpensesTable({ *it });
+
+    cout << "\nPress Enter to keep the current Amount, Date, or Description (choose 0 to keep Category).\n";
+
+    // 1. Amount (optional; validates positive finite number if entered)
+    stringstream amountPrompt;
+    amountPrompt << "New amount (Rs.) [Enter to keep " << fixed << setprecision(2)
+                 << it->getAmount() << "]: ";
+    double newAmount = readOptionalDouble(amountPrompt.str(), it->getAmount());
+    if (!cin) {
+        return;
+    }
+
+    // 2. Category (optional via choice 0)
+    string newCategory = selectCategory(true, it->getCategory());
+    if (!cin) {
+        return;
+    }
+
+    // 3. Date (optional; validates real YYYY-MM-DD calendar date if entered)
+    string newDate;
+    string datePrompt = "New date (YYYY-MM-DD) [Enter to keep " + it->getDate() + "]: ";
+    while (true) {
+        newDate = readOptionalLine(datePrompt, it->getDate());
+        if (!cin) {
+            return;
+        }
+        if (isValidDateFormat(newDate)) {
+            break;
+        }
+        cout << "Invalid date. Use a valid calendar date in YYYY-MM-DD format (e.g., 2026-12-31), "
+             << "or press Enter to keep " << it->getDate() << ".\n";
+    }
+
+    // 4. Description (optional)
+    string descPrompt = "New description [Enter to keep \"" + it->getDescription() + "\"]: ";
+    string newDescription = readOptionalLine(descPrompt, it->getDescription());
+    if (!cin) {
+        return;
+    }
+
+    const double EPSILON = 1e-6;
+    bool changed = (fabs(newAmount - it->getAmount()) >= EPSILON) ||
+                   (newCategory != it->getCategory()) ||
+                   (newDate != it->getDate()) ||
+                   (newDescription != it->getDescription());
+
+    if (!changed) {
+        cout << "\nNo changes made to Transaction ID " << targetId << ".\n";
+        return;
+    }
+
+    it->setAmount(newAmount);
+    it->setCategory(newCategory);
+    it->setDate(newDate);
+    it->setDescription(newDescription);
+
+    cout << "\nExpense updated successfully!\n";
+    displayExpensesTable({ *it });
+}
+
+void ExpenseTracker::deleteExpense() {
+    cout << "\n--- Delete Expense ---\n";
+
+    if (expenses.empty()) {
+        cout << "No expenses recorded yet to delete.\n";
+        return;
+    }
+
+    int targetId = readInt("Enter Transaction ID to delete (0 to cancel): ");
+    if (!cin || targetId == 0) {
+        return;
+    }
+    if (targetId < 0) {
+        cout << "Transaction ID must be a positive number.\n";
+        return;
+    }
+
+    auto it = find_if(expenses.begin(), expenses.end(),
+                      [targetId](const Expense& exp) {
+                          return exp.getId() == targetId;
+                      });
+
+    if (it == expenses.end()) {
+        cout << "No expense found with ID " << targetId << ".\n";
+        return;
+    }
+
+    cout << "\nTransaction to Delete:\n";
+    displayExpensesTable({ *it });
+
+    bool confirmed = readConfirmation("Are you sure you want to delete this expense? (y/n): ");
+    if (!confirmed) {
+        cout << "Deletion cancelled.\n";
+        return;
+    }
+
+    expenses.erase(it);
+    cout << "Expense (ID: " << targetId << ") deleted successfully!\n";
+}
+
 void ExpenseTracker::manageIncome() {
     cout << "\n--- Add / Update Income ---\n";
     cout << fixed << setprecision(2);
@@ -351,17 +595,24 @@ void ExpenseTracker::manageIncome() {
     cout << "0. Back to Main Menu\n";
 
     int choice = readInt("Choose an option: ");
+    if (!cin || choice == 0) {
+        return;
+    }
 
     if (choice == 1) {
         double extraIncome = readDouble("Enter income amount to add (Rs.): ");
+        if (!cin) {
+            return;
+        }
         totalIncome += extraIncome;
         cout << "Income updated! New Total Income: Rs. " << totalIncome << "\n";
     } else if (choice == 2) {
         double newIncome = readDouble("Enter new total income (Rs.): ", true);
+        if (!cin) {
+            return;
+        }
         totalIncome = newIncome;
         cout << "Total income set to Rs. " << totalIncome << "\n";
-    } else if (choice == 0) {
-        return;
     } else {
         cout << "Invalid option. Returning to main menu.\n";
     }
