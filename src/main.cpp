@@ -68,7 +68,11 @@ int main() {
                 tracker.manageIncome();
                 break;
             case 0:
-                cout << "\nExiting Personal Expense Tracker. Goodbye!\n";
+                if (tracker.saveToFile()) {
+                    cout << "\nData saved to finance_data.txt. Goodbye!\n";
+                } else {
+                    cout << "\nCould not save data to finance_data.txt. Goodbye!\n";
+                }
                 break;
             default:
                 cout << "\nInvalid option. Please choose between 0 and 8.\n";

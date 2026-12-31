@@ -30,6 +30,9 @@ public:
     void setCategory(const string& newCategory);
     void setDate(const string& newDate);
     void setDescription(const string& newDescription);
+
+    // Converts transaction into a pipe-delimited string for file storage
+    string serialize() const;
 };
 
 #endif

@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <exception>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
 #include <sstream>
 
-ExpenseTracker::ExpenseTracker() : totalIncome(0.0), nextId(1) {}
+ExpenseTracker::ExpenseTracker() : totalIncome(0.0), nextId(1) {
+    loadFromFile();
+}
 
 double ExpenseTracker::calculateTotalExpenses() const {
     double total = 0.0;
@@ -25,6 +29,16 @@ string ExpenseTracker::trim(const string& text) const {
     }
     size_t end = text.find_last_not_of(" \t\r\n");
     return text.substr(start, end - start + 1);
+}
+
+string ExpenseTracker::sanitize(const string& text) const {
+    string cleaned = text;
+    for (char& ch : cleaned) {
+        if (ch == '|') {
+            ch = '/';
+        }
+    }
+    return cleaned;
 }
 
 string ExpenseTracker::toLower(const string& text) const {
@@ -105,16 +119,16 @@ double ExpenseTracker::readOptionalDouble(const string& prompt, double currentVa
     }
 }
 
-string ExpenseTracker::readNonEmptyLine(const string& prompt) const {
+string ExpenseTracker::readString(const string& prompt) const {
     string line;
     while (true) {
         cout << prompt;
         if (!getline(cin, line)) {
             return "";
         }
-        string trimmed = trim(line);
-        if (!trimmed.empty()) {
-            return trimmed;
+        string cleaned = sanitize(trim(line));
+        if (!cleaned.empty()) {
+            return cleaned;
         }
         cout << "Input cannot be empty. Please try again.\n";
     }
@@ -127,8 +141,8 @@ string ExpenseTracker::readOptionalLine(const string& prompt, const string& curr
         return currentValue;
     }
 
-    string trimmed = trim(line);
-    return trimmed.empty() ? currentValue : trimmed;
+    string cleaned = sanitize(trim(line));
+    return cleaned.empty() ? currentValue : cleaned;
 }
 
 bool ExpenseTracker::readConfirmation(const string& prompt) const {
@@ -248,6 +262,130 @@ void ExpenseTracker::displayExpensesTable(const vector<Expense>& list) const {
     cout << "Total shown: " << list.size() << " expense(s)\n";
 }
 
+bool ExpenseTracker::saveToFile() const {
+    ofstream outFile(dataFile);
+    if (!outFile.is_open()) {
+        cerr << "Error: Could not open '" << dataFile << "' for saving data.\n";
+        return false;
+    }
+
+    outFile << fixed << setprecision(2);
+    outFile << "INCOME|" << totalIncome << "\n";
+    outFile << "NEXT_ID|" << nextId << "\n";
+
+    for (const auto& exp : expenses) {
+        outFile << exp.serialize() << "\n";
+    }
+
+    outFile.flush();
+    if (!outFile) {
+        cerr << "Error: Failed while writing data to '" << dataFile << "'.\n";
+        return false;
+    }
+
+    outFile.close();
+    return true;
+}
+
+void ExpenseTracker::loadFromFile() {
+    ifstream inFile(dataFile);
+    if (!inFile.is_open()) {
+        // First run: finance_data.txt does not exist yet
+        return;
+    }
+
+    string line;
+    while (getline(inFile, line)) {
+        string trimmedLine = trim(line);
+        if (trimmedLine.empty()) {
+            continue;
+        }
+
+        stringstream ss(trimmedLine);
+        string type;
+        if (!getline(ss, type, '|')) {
+            continue;
+        }
+        type = trim(type);
+
+        try {
+            if (type == "INCOME") {
+                string incomeStr;
+                string extra;
+                if (!getline(ss, incomeStr, '|') || getline(ss, extra, '|')) {
+                    continue;
+                }
+                string trimmedIncome = trim(incomeStr);
+                if (trimmedIncome.empty()) {
+                    continue;
+                }
+                size_t pos = 0;
+                double loadedIncome = stod(trimmedIncome, &pos);
+                if (pos == trimmedIncome.size() && isfinite(loadedIncome) && loadedIncome >= 0.0) {
+                    totalIncome = loadedIncome;
+                }
+            } else if (type == "NEXT_ID") {
+                string nextIdStr;
+                string extra;
+                if (!getline(ss, nextIdStr, '|') || getline(ss, extra, '|')) {
+                    continue;
+                }
+                string trimmedNextId = trim(nextIdStr);
+                if (trimmedNextId.empty()) {
+                    continue;
+                }
+                size_t pos = 0;
+                int loadedNextId = stoi(trimmedNextId, &pos);
+                if (pos == trimmedNextId.size() && loadedNextId > nextId) {
+                    nextId = loadedNextId;
+                }
+            } else if (type == "EXPENSE") {
+                string idStr, amountStr, category, date, description, extra;
+                if (!getline(ss, idStr, '|') ||
+                    !getline(ss, amountStr, '|') ||
+                    !getline(ss, category, '|') ||
+                    !getline(ss, date, '|') ||
+                    !getline(ss, description, '|') ||
+                    getline(ss, extra, '|')) {
+                    continue;
+                }
+
+                string trimmedId = trim(idStr);
+                string trimmedAmount = trim(amountStr);
+                category = trim(category);
+                date = trim(date);
+                description = trim(description);
+
+                if (trimmedId.empty() || trimmedAmount.empty() ||
+                    category.empty() || date.empty() || description.empty()) {
+                    continue;
+                }
+
+                size_t idPos = 0;
+                int id = stoi(trimmedId, &idPos);
+                size_t amountPos = 0;
+                double amount = stod(trimmedAmount, &amountPos);
+
+                if (idPos != trimmedId.size() || id <= 0 ||
+                    amountPos != trimmedAmount.size() || !isfinite(amount) || amount <= 0.0 ||
+                    !isValidDateFormat(date)) {
+                    continue;
+                }
+
+                expenses.emplace_back(id, amount, category, date, description);
+                if (id >= nextId) {
+                    nextId = id + 1;
+                }
+            }
+        } catch (const exception&) {
+            // Skip malformed lines whose numeric fields cannot be parsed
+            continue;
+        }
+    }
+
+    inFile.close();
+}
+
 void ExpenseTracker::displayDashboard() const {
     double totalExpenses = calculateTotalExpenses();
     double remainingBalance = totalIncome - totalExpenses;
@@ -277,7 +415,7 @@ void ExpenseTracker::addExpense() {
 
     string date;
     while (true) {
-        date = readNonEmptyLine("Enter date (YYYY-MM-DD): ");
+        date = readString("Enter date (YYYY-MM-DD): ");
         if (!cin) {
             return;
         }
@@ -287,16 +425,17 @@ void ExpenseTracker::addExpense() {
         cout << "Invalid date. Please use a valid calendar date in YYYY-MM-DD format (e.g., 2026-12-31).\n";
     }
 
-    string description = readNonEmptyLine("Enter description: ");
+    string description = readString("Enter description: ");
     if (!cin) {
         return;
     }
 
-    Expense newExpense(nextId, amount, category, date, description);
-    expenses.push_back(newExpense);
-
-    cout << "\nExpense added successfully! (ID: " << nextId << ")\n";
+    int addedId = nextId;
+    expenses.emplace_back(addedId, amount, category, date, description);
     nextId++;
+    saveToFile();
+
+    cout << "\nExpense added successfully! (ID: " << addedId << ")\n";
 }
 
 void ExpenseTracker::viewAllExpenses() const {
@@ -392,7 +531,7 @@ void ExpenseTracker::searchExpenses() const {
     switch (choice) {
         case 1: {
             cout << "Categories: Food, Travel, Shopping, Education, Entertainment, Other\n";
-            string query = toLower(readNonEmptyLine("Enter category to search: "));
+            string query = toLower(readString("Enter category to search: "));
             if (!cin) {
                 return;
             }
@@ -404,7 +543,7 @@ void ExpenseTracker::searchExpenses() const {
             break;
         }
         case 2: {
-            string query = readNonEmptyLine("Enter date or partial date (e.g., 2026-12-26 or 2026-12): ");
+            string query = readString("Enter date or partial date (e.g., 2026-12-26 or 2026-12): ");
             if (!cin) {
                 return;
             }
@@ -520,7 +659,7 @@ void ExpenseTracker::updateExpense() {
              << "or press Enter to keep " << it->getDate() << ".\n";
     }
 
-    // 4. Description (optional)
+    // 4. Description (optional; sanitized so '|' becomes '/')
     string descPrompt = "New description [Enter to keep \"" + it->getDescription() + "\"]: ";
     string newDescription = readOptionalLine(descPrompt, it->getDescription());
     if (!cin) {
@@ -542,6 +681,7 @@ void ExpenseTracker::updateExpense() {
     it->setCategory(newCategory);
     it->setDate(newDate);
     it->setDescription(newDescription);
+    saveToFile();
 
     cout << "\nExpense updated successfully!\n";
     displayExpensesTable({ *it });
@@ -584,6 +724,7 @@ void ExpenseTracker::deleteExpense() {
     }
 
     expenses.erase(it);
+    saveToFile();
     cout << "Expense (ID: " << targetId << ") deleted successfully!\n";
 }
 
@@ -685,6 +826,7 @@ void ExpenseTracker::manageIncome() {
             return;
         }
         totalIncome += extraIncome;
+        saveToFile();
         cout << "Income updated! New Total Income: Rs. " << totalIncome << "\n";
     } else if (choice == 2) {
         double newIncome = readDouble("Enter new total income (Rs.): ", true);
@@ -692,6 +834,7 @@ void ExpenseTracker::manageIncome() {
             return;
         }
         totalIncome = newIncome;
+        saveToFile();
         cout << "Total income set to Rs. " << totalIncome << "\n";
     } else {
         cout << "Invalid option. Returning to main menu.\n";
